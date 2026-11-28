@@ -28,11 +28,13 @@ from .security import current_staff, issue_token
 from .seed import seed
 from .services import domain
 from .services.domain import DomainError, idem_get, idem_put
+from .takeaway_api import router as takeaway_router
 
 app = FastAPI(
     title="堂食点单与出餐协作平台 API",
     version="1.0.0",
-    description="虚构菜单 + 模拟时钟；顾客确认后才生成厨房工作项，份级追踪预留/耗用/接手/送达。",
+    description="虚构菜单 + 模拟时钟；顾客确认后才生成厨房工作项，份级追踪预留/耗用/接手/送达；"
+    "外带支持分袋装法、逐盒扫码、封签复核与领取交齐推导。",
 )
 
 app.add_middleware(
@@ -41,6 +43,8 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+app.include_router(takeaway_router)
 
 
 @app.on_event("startup")

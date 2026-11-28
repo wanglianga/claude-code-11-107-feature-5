@@ -5,6 +5,8 @@
       <router-link to="/customer">顾客确认页</router-link>
       <router-link to="/kitchen">厨房屏</router-link>
       <router-link to="/runner">传菜屏</router-link>
+      <router-link v-if="canPack" to="/packing">打包台</router-link>
+      <router-link v-if="canPack" to="/pickup">领取台</router-link>
       <router-link to="/manager">管理台（模拟器）</router-link>
       <span class="spacer"></span>
       <span class="clock-badge">模拟时钟 <b>{{ fmt(clock) }}</b></span>
@@ -22,7 +24,7 @@
 </template>
 
 <script setup>
-import { onMounted, onUnmounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { api, store } from './api/client'
 
@@ -30,6 +32,7 @@ const router = useRouter()
 const clock = ref(0)
 const toasts = ref([])
 let timer = null
+const canPack = computed(() => ['packer', 'manager'].includes(store.staff?.role))
 
 async function loadClock() {
   try {

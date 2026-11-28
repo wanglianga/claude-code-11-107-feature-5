@@ -4,7 +4,38 @@ from sqlalchemy import select
 
 from .clock import get_now
 from .database import session_scope
-from .models import Dish, Staff
+from .models import Dish, Staff, TakeawayOrder
+from .services import takeaway as tk
+
+# 题给外带场景：三位食客，各 1 热盒 + 1 冷盒，共 6 盒；三人授权同一共同领取人。
+DEMO_TAKEAWAY_CODE = "TK-DEMO"
+DEMO_PICKUP_PERSON = "骆霞"
+DEMO_TAKEAWAY = {
+    "title": "三食客外带单（各一热盒一冷盒）",
+    "diners": [
+        {
+            "name": "顾岚", "pickup_mode": "shared", "authorized_pickup": DEMO_PICKUP_PERSON,
+            "boxes": [
+                {"box_code": "H-101", "temp_attr": "hot", "dish_code": "XH01", "dish_name": "星焰小炒皇"},
+                {"box_code": "C-201", "temp_attr": "cold", "dish_code": "BG05", "dish_name": "冰霜鲜果杯"},
+            ],
+        },
+        {
+            "name": "岑远", "pickup_mode": "shared", "authorized_pickup": DEMO_PICKUP_PERSON,
+            "boxes": [
+                {"box_code": "H-102", "temp_attr": "hot", "dish_code": "TL03", "dish_name": "铁板黑椒牛柳"},
+                {"box_code": "C-202", "temp_attr": "cold", "dish_code": "DH06", "dish_name": "招牌手作豆花"},
+            ],
+        },
+        {
+            "name": "温棠", "pickup_mode": "shared", "authorized_pickup": DEMO_PICKUP_PERSON,
+            "boxes": [
+                {"box_code": "H-103", "temp_attr": "hot", "dish_code": "SH04", "dish_name": "山泉老火汤"},
+                {"box_code": "C-203", "temp_attr": "cold", "dish_code": "BG05", "dish_name": "冰霜鲜果杯"},
+            ],
+        },
+    ],
+}
 
 DISHES = [
     {
@@ -76,6 +107,8 @@ STAFF = [
     ("chef_cld", "123456", "梁凉", "chef", "CLD"),
     ("runner_a", "123456", "阮传", "runner", None),
     ("runner_b", "123456", "饶达", "runner", None),
+    ("packer_a", "123456", "包妥", "packer", None),
+    ("packer_b", "123456", "封稳", "packer", None),
     ("manager", "123456", "管掌柜", "manager", None),
 ]
 
@@ -110,4 +143,14 @@ def seed():
                         station=station,
                     )
                 )
-        get_now(db)
+        now = get_now(db)
+        # 题给三食客六盒外带演示单（固定单号，已存在则不重复建）
+        if db.scalar(select(TakeawayOrder).where(
+                TakeawayOrder.code == DEMO_TAKEAWAY_CODE)) is None:
+            tk.create_order(
+                db,
+                title=DEMO_TAKEAWAY["title"],
+                diners=DEMO_TAKEAWAY["diners"],
+                ts=now,
+                code=DEMO_TAKEAWAY_CODE,
+            )

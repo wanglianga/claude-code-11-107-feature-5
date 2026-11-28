@@ -13,6 +13,16 @@ from app.main import app  # noqa: E402
 TABLES = [
     "idempotency_records",
     "event_log",
+    "pickup_records",
+    "pickup_grants",
+    "takeaway_todos",
+    "takeaway_seals",
+    "takeaway_bags",
+    "packing_plan_entries",
+    "packing_plans",
+    "takeaway_boxes",
+    "takeaway_diners",
+    "takeaway_orders",
     "disposal_tasks",
     "work_items",
     "order_lines",
@@ -66,6 +76,8 @@ def tokens(client):
         "chef_cld": login("chef_cld"),
         "runner_a": login("runner_a"),
         "runner_b": login("runner_b"),
+        "packer_a": login("packer_a"),
+        "packer_b": login("packer_b"),
         "manager": login("manager"),
     }
 

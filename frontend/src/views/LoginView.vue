@@ -36,7 +36,7 @@ const quick = [
   { u: 'chef_stm', label: '蒸炖工位厨师' },
   { u: 'chef_cld', label: '冷菜工位厨师' },
   { u: 'runner_a', label: '传菜员 阮传' },
-  { u: 'runner_b', label: '传菜员 饶达' },
+  { u: 'packer_a', label: '打包员 包妥' },
   { u: 'manager', label: '值班经理' },
 ]
 function quickFill(u) { username.value = u }
@@ -44,7 +44,8 @@ async function login() {
   try {
     const r = await api.post('/auth/login', { username: username.value, password: password.value })
     store.setAuth(r.token, r.staff)
-    const redirect = route.query.redirect || `/${r.staff.role === 'chef' ? 'kitchen' : r.staff.role}`
+    const home = { chef: '/kitchen', runner: '/runner', packer: '/packing', manager: '/manager' }
+    const redirect = route.query.redirect || home[r.staff.role] || '/customer'
     router.push(redirect)
   } catch (e) {
     window.$toast(e.message, 'err')

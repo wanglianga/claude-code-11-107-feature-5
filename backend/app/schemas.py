@@ -53,3 +53,62 @@ class DisposalConfirmIn(BaseModel):
 
 class AdvanceIn(BaseModel):
     seconds: int = Field(ge=1, le=7200)
+
+
+# ---------------- 外带分袋 / 封签 / 领取 ----------------
+
+class BoxIn(BaseModel):
+    box_code: str = Field(min_length=1, max_length=32)
+    temp_attr: str = Field(pattern="^(hot|cold)$")
+    dish_name: str = Field(min_length=1, max_length=64)
+    dish_code: str = Field(default="", max_length=16)
+
+
+class DinerIn(BaseModel):
+    name: str = Field(min_length=1, max_length=32)
+    pickup_mode: str = Field(default="shared", pattern="^(shared|self)$")
+    authorized_pickup: str = Field(default="", max_length=64)
+    boxes: list[BoxIn] = Field(min_length=1)
+
+
+class TakeawayOrderIn(BaseModel):
+    title: str = Field(default="外带单", max_length=64)
+    diners: list[DinerIn] = Field(min_length=1)
+
+
+class CommitPlanIn(BaseModel):
+    strategy: str = Field(pattern="^(by_person|by_temp)$")
+
+
+class ScanBoxIn(BaseModel):
+    box_code: str = Field(min_length=1, max_length=32)
+    force: bool = False
+
+
+class NoteIn(BaseModel):
+    note: str = Field(default="", max_length=256)
+
+
+class VerifySealIn(BaseModel):
+    seal_code: str = Field(min_length=1, max_length=40)
+
+
+class CollectIn(BaseModel):
+    bag_ids: list[int] = Field(min_length=1)
+    claimer: str = Field(min_length=1, max_length=64)
+    note: str = Field(default="", max_length=256)
+
+
+class SwitchModeIn(BaseModel):
+    mode: str = Field(pattern="^(shared|self)$")
+    note: str = Field(default="", max_length=256)
+
+
+class DisputeIn(BaseModel):
+    bag_id: int
+    claimer_a: str = Field(min_length=1, max_length=64)
+    claimer_b: str = Field(min_length=1, max_length=64)
+
+
+class TodoResolveIn(BaseModel):
+    note: str = Field(default="", max_length=256)

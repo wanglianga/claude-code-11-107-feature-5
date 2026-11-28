@@ -8,10 +8,21 @@ from .models import (
     DiningSession,
     OrderLine,
     OrderRound,
+    PackingPlan,
+    PackingPlanEntry,
+    PickupGrant,
+    PickupRecord,
+    Seal,
     Staff,
+    TakeawayBag,
+    TakeawayBox,
+    TakeawayDiner,
+    TakeawayOrder,
+    TakeawayTodo,
     WorkItem,
 )
 from .services.domain import ACTIVE_ITEM_STATES, available
+from .services import takeaway as tk
 
 
 def staff_out(s: Staff) -> dict:
@@ -156,4 +167,197 @@ def disposal_out(db, t: DisposalTask) -> dict:
         "confirmed_at": t.confirmed_at,
         "confirmed_by": confirmer.name if confirmer else None,
         "note": t.note,
+    }
+
+
+# ---------------- 外带分袋 / 封签 / 领取 ----------------
+
+def box_out(db, b: TakeawayBox) -> dict:
+    diner = db.get(TakeawayDiner, b.diner_id)
+    bag = db.get(TakeawayBag, b.current_bag_id) if b.current_bag_id else None
+    return {
+        "id": b.id,
+        "box_code": b.box_code,
+        "diner_no": diner.diner_no,
+        "diner_name": diner.name,
+        "temp_attr": b.temp_attr,
+        "dish_name": b.dish_name,
+        "dish_code": b.dish_code,
+        "status": b.status,
+        "current_bag_id": b.current_bag_id,
+        "current_bag_label": bag.label if bag else None,
+        "packed_at": b.packed_at,
+        "delivered_at": b.delivered_at,
+    }
+
+
+def seal_out(s: Seal) -> dict:
+    return {
+        "id": s.id,
+        "seal_code": s.seal_code,
+        "bag_id": s.bag_id,
+        "status": s.status,
+        "kind": s.kind,
+        "void_reason": s.void_reason,
+        "created_at": s.created_at,
+        "voided_at": s.voided_at,
+    }
+
+
+def bag_out(db, bag: TakeawayBag) -> dict:
+    boxes = db.scalars(
+        select(TakeawayBox)
+        .where(TakeawayBox.current_bag_id == bag.id)
+        .order_by(TakeawayBox.id)
+    ).all()
+    seals = db.scalars(
+        select(Seal).where(Seal.bag_id == bag.id).order_by(Seal.id)
+    ).all()
+    active = next((s for s in seals if s.status == "active"), None)
+    temps = sorted({b.temp_attr for b in boxes})
+    return {
+        "id": bag.id,
+        "bag_no": bag.bag_no,
+        "plan_seq": bag.plan_seq,
+        "label": bag.label,
+        "strategy": bag.strategy,
+        "status": bag.status,
+        "needs_divider": bag.needs_divider,
+        "divider_attached": bag.divider_attached,
+        "max_boxes": bag.max_boxes,
+        "box_count": len(boxes),
+        "temps": temps,
+        "mixed_temp": len(temps) == 2,
+        "sealed_at": bag.sealed_at,
+        "delivered_at": bag.delivered_at,
+        "active_seal": seal_out(active) if active else None,
+        "seal_history": [seal_out(s) for s in seals],
+        "boxes": [box_out(db, b) for b in boxes],
+    }
+
+
+def grant_out(g: PickupGrant) -> dict:
+    return {
+        "id": g.id,
+        "diner_id": g.diner_id,
+        "grant_name": g.grant_name,
+        "scope": g.scope,
+        "revoked_at": g.revoked_at,
+        "active": g.revoked_at is None,
+    }
+
+
+def todo_out(db, t: TakeawayTodo) -> dict:
+    bag = db.get(TakeawayBag, t.ref_bag_id) if t.ref_bag_id else None
+    return {
+        "id": t.id,
+        "kind": t.kind,
+        "status": t.status,
+        "detail": t.detail,
+        "ref_bag_id": t.ref_bag_id,
+        "ref_bag_label": bag.label if bag else None,
+        "ref_box_code": t.ref_box_code,
+        "created_at": t.created_at,
+        "resolved_at": t.resolved_at,
+        "resolved_note": t.resolved_note,
+    }
+
+
+def pickup_record_out(r: PickupRecord) -> dict:
+    return {
+        "id": r.id,
+        "claimer": r.claimer,
+        "bag_ids": json.loads(r.bag_ids),
+        "bag_labels": json.loads(r.bag_codes),
+        "result": json.loads(r.result),
+        "note": r.note,
+        "created_at": r.created_at,
+    }
+
+
+def plan_out(db, plan) -> dict:
+    entries = db.scalars(
+        select(PackingPlanEntry).where(PackingPlanEntry.plan_id == plan.id)
+    ).all()
+    box_by_id = {b.id: b for b in db.scalars(
+        select(TakeawayBox).where(TakeawayBox.order_id == plan.order_id)).all()}
+    bags: dict = {}
+    for e in entries:
+        bags.setdefault(e.plan_bag_seq, []).append(box_by_id[e.box_id].box_code)
+    return {
+        "id": plan.id,
+        "strategy": plan.strategy,
+        "bag_count": plan.bag_count,
+        "divider_count": plan.divider_count,
+        "bags": [{"plan_seq": seq, "box_codes": sorted(bags[seq])}
+                 for seq in sorted(bags)],
+    }
+
+
+def takeaway_order_out(db, order: TakeawayOrder, now: int) -> dict:
+    diners = db.scalars(
+        select(TakeawayDiner)
+        .where(TakeawayDiner.order_id == order.id)
+        .order_by(TakeawayDiner.diner_no)
+    ).all()
+    boxes = db.scalars(
+        select(TakeawayBox)
+        .where(TakeawayBox.order_id == order.id)
+        .order_by(TakeawayBox.id)
+    ).all()
+    bags = db.scalars(
+        select(TakeawayBag)
+        .where(TakeawayBag.order_id == order.id)
+        .order_by(TakeawayBag.bag_no)
+    ).all()
+    plans = db.scalars(
+        select(PackingPlan).where(PackingPlan.order_id == order.id)
+    ).all()
+    grants = db.scalars(
+        select(PickupGrant).where(PickupGrant.order_id == order.id)
+    ).all()
+    todos = db.scalars(
+        select(TakeawayTodo)
+        .where(TakeawayTodo.order_id == order.id)
+        .order_by(TakeawayTodo.id.desc())
+    ).all()
+    records = db.scalars(
+        select(PickupRecord)
+        .where(PickupRecord.order_id == order.id)
+        .order_by(PickupRecord.id)
+    ).all()
+
+    # 耗材对账：计划 vs 实际
+    divider_used = sum(1 for g in bags if g.divider_attached)
+    return {
+        "id": order.id,
+        "code": order.code,
+        "title": order.title,
+        "status": order.status,
+        "strategy": order.strategy,
+        "plan_locked_at": order.plan_locked_at,
+        "created_at": order.created_at,
+        "closed_at": order.closed_at,
+        "sim_now": now,
+        "diners": [
+            {"id": d.id, "diner_no": d.diner_no, "name": d.name,
+             "pickup_mode": d.pickup_mode, "authorized_pickup": d.authorized_pickup}
+            for d in diners
+        ],
+        "boxes": [box_out(db, b) for b in boxes],
+        "bags": [bag_out(db, g) for g in bags],
+        "plans": [plan_out(db, p) for p in plans],
+        "grants": [grant_out(g) for g in grants],
+        "todos": [todo_out(db, t) for t in todos],
+        "pickup_records": [pickup_record_out(r) for r in records],
+        "material_usage": {
+            "bag_total": len(bags),
+            "divider_total": divider_used,
+            "seal_total": db.query(Seal).filter_by(order_id=order.id).count(),
+            "active_seal_total": db.query(Seal).filter_by(
+                order_id=order.id, status="active").count(),
+            "voided_seal_total": db.query(Seal).filter_by(
+                order_id=order.id, status="voided").count(),
+        },
+        "fulfillment": tk.diner_fulfillment(db, order.id),
     }
